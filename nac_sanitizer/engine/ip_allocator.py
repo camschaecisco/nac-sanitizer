@@ -136,16 +136,24 @@ class IPAllocator:
 
         idx = self._network_exact_map.get(network)
         if idx is not None:
-            return str(self._subnet_mappings[idx].sanitized)
+            sanitized_network = self._subnet_mappings[idx].sanitized
+        else:
+            prefix_len = network.prefixlen
+            sanitized_network = self._next_available_network(
+                network.version, prefix_len, original=network
+            )
+            idx = len(self._subnet_mappings)
+            self._subnet_mappings.append(SubnetMapping(network, sanitized_network))
+            self._network_exact_map[network] = idx
+            self._register_original_range(network, idx)
 
-        prefix_len = network.prefixlen
-        sanitized_network = self._next_available_network(
-            network.version, prefix_len, original=network
-        )
-        idx = len(self._subnet_mappings)
-        self._subnet_mappings.append(SubnetMapping(network, sanitized_network))
-        self._network_exact_map[network] = idx
-        self._register_original_range(network, idx)
+        # An address written with a prefix length (for example the interface
+        # address 10.50.1.5/24) keeps its offset in the sanitized network, the
+        # same way a bare address does in _allocate_host().
+        offset = int(ipaddress.ip_interface(value).ip) - int(network.network_address)
+        if offset:
+            sanitized_addr = sanitized_network.network_address + offset
+            return f"{sanitized_addr}/{sanitized_network.prefixlen}"
         return str(sanitized_network)
 
     def _allocate_host(self, value: str) -> str:

@@ -3,6 +3,9 @@
 
 """Tests for the value-pattern IP scanner."""
 
+import ipaddress
+import re
+
 import pytest
 
 from nac_sanitizer.engine.ip_allocator import IPAllocator
@@ -624,3 +627,35 @@ class TestMulticastHandling:
         data = {"ospfv3": "ff02::5"}
         scanner.scan(data)
         assert data["ospfv3"] == "ff02::5"
+
+
+@pytest.mark.unit
+class TestAddressWithPrefixLength:
+    """Addresses written with a prefix length keep their host part when scanned."""
+
+    def test_scan_keeps_both_ends_of_a_link_distinct(self) -> None:
+        scanner = IPScanner(IPAllocator())
+        data = {"local": "10.50.5.14/31", "remote": "10.50.5.15/31"}
+        scanner.scan(data)
+        local = ipaddress.ip_interface(data["local"])
+        remote = ipaddress.ip_interface(data["remote"])
+        assert local != remote
+        assert local.network == remote.network
+
+    def test_scan_interface_address_agrees_with_bare_gateway(self) -> None:
+        scanner = IPScanner(IPAllocator())
+        data = {"address": "10.50.9.37/24", "gateway": "10.50.9.37"}
+        scanner.scan(data)
+        interface = ipaddress.ip_interface(data["address"])
+        assert interface.ip == ipaddress.ip_address(data["gateway"])
+        assert interface.network.prefixlen == 24
+
+    def test_scan_embedded_address_keeps_host_part(self) -> None:
+        scanner = IPScanner(IPAllocator())
+        data = {"cli": "interface Vlan20\n ip address 10.50.7.1/24\n"}
+        scanner.scan(data)
+        match = re.search(r"ip address (\S+)", data["cli"])
+        assert match is not None
+        interface = ipaddress.ip_interface(match.group(1))
+        assert interface != ipaddress.ip_interface("10.50.7.1/24")
+        assert int(interface.ip) - int(interface.network.network_address) == 1

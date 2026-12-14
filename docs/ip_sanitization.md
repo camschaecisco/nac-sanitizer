@@ -85,6 +85,8 @@ If this overlap is a concern, you can configure the tool to use a narrower set o
 
 Hosts that share a subnet in the original data are placed within the same sanitized subnet. If `10.50.1.1`, `10.50.1.2`, and `10.50.1.254` all belong to `10.50.1.0/24`, their sanitized equivalents will also share a common `/24`.
 
+An address written with a prefix length, such as the interface address `10.50.1.1/24`, keeps its host part in the same way: it maps to the same host as the bare `10.50.1.1`, written with its prefix length. The two ends of a `/31` link therefore stay distinct. A value that is itself a network address, such as `10.50.1.0/24`, maps to the sanitized network.
+
 This preserves the logical readability of the sanitized output - an engineer can still see which devices are on the same network segment.
 
 ## Prefix Length Preservation
