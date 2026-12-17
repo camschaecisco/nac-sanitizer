@@ -171,7 +171,8 @@ class TestSkipLargeSubnets:
         alloc = IPAllocator(ipv4_pools=["0.0.0.0/0"])
         result = alloc.allocate("10.0.0.0/5")
         assert result != "10.0.0.0/5"
-        network = ipaddress.ip_network(result)
+        # 10.0.0.0 is not on a /5 boundary, so the result keeps its host part.
+        network = ipaddress.ip_interface(result).network
         assert network.prefixlen == 5
 
     def test_slash_8_still_sanitized(self, allocator) -> None:
@@ -187,7 +188,8 @@ class TestSkipLargeSubnets:
         )
         result = alloc.allocate("10.0.0.0/4")
         assert result != "10.0.0.0/4"
-        network = ipaddress.ip_network(result)
+        # 10.0.0.0 is not on a /4 boundary, so the result keeps its host part.
+        network = ipaddress.ip_interface(result).network
         assert network.prefixlen == 4
 
     def test_ipv6_large_prefixes_still_sanitized(self) -> None:
@@ -317,3 +319,70 @@ class TestMulticastAllocation:
         b = allocator.allocate("239.1.1.100")
         offset = int(ipaddress.ip_address(b)) - int(ipaddress.ip_address(a))
         assert offset == 99
+
+
+@pytest.mark.unit
+class TestAddressWithPrefixLength:
+    """An address written with a prefix length (e.g. 10.50.9.37/24) keeps its host part."""
+
+    def test_host_offset_preserved(self, allocator) -> None:
+        result = ipaddress.ip_interface(allocator.allocate("10.50.9.37/24"))
+        assert result.network.prefixlen == 24
+        assert int(result.ip) - int(result.network.network_address) == 37
+
+    def test_both_ends_of_slash31_differ(self, allocator) -> None:
+        a = ipaddress.ip_interface(allocator.allocate("10.50.5.14/31"))
+        b = ipaddress.ip_interface(allocator.allocate("10.50.5.15/31"))
+        assert a.network == b.network
+        assert int(b.ip) - int(a.ip) == 1
+
+    def test_both_hosts_of_slash30_differ(self, allocator) -> None:
+        a = ipaddress.ip_interface(allocator.allocate("10.50.6.1/30"))
+        b = ipaddress.ip_interface(allocator.allocate("10.50.6.2/30"))
+        assert a.network == b.network
+        assert int(a.ip) - int(a.network.network_address) == 1
+        assert int(b.ip) - int(b.network.network_address) == 2
+
+    def test_both_ends_of_ipv6_slash127_differ(self, allocator) -> None:
+        a = ipaddress.ip_interface(allocator.allocate("2001:db8:5::a/127"))
+        b = ipaddress.ip_interface(allocator.allocate("2001:db8:5::b/127"))
+        assert a.network == b.network
+        assert int(b.ip) - int(a.ip) == 1
+
+    def test_ipv6_host_offset_preserved(self, allocator) -> None:
+        result = ipaddress.ip_interface(allocator.allocate("2001:db8:9::25/64"))
+        assert result.network.prefixlen == 64
+        assert int(result.ip) - int(result.network.network_address) == 0x25
+
+    def test_network_address_still_maps_to_network(self, allocator) -> None:
+        network = ipaddress.ip_network(allocator.allocate("10.50.9.0/24"))
+        interface = ipaddress.ip_interface(allocator.allocate("10.50.9.37/24"))
+        assert interface.network == network
+        assert interface.ip != network.network_address
+
+    @pytest.mark.parametrize("bare_first", [True, False])
+    def test_agrees_with_bare_address(self, allocator, bare_first) -> None:
+        values = ["10.50.9.37", "10.50.9.37/24"]
+        if not bare_first:
+            values.reverse()
+        results = {value: allocator.allocate(value) for value in values}
+        interface = ipaddress.ip_interface(results["10.50.9.37/24"])
+        assert interface.ip == ipaddress.ip_address(results["10.50.9.37"])
+
+    def test_same_value_same_result(self, allocator) -> None:
+        assert allocator.allocate("10.50.9.37/24") == allocator.allocate(
+            "10.50.9.37/24"
+        )
+
+    def test_distinct_originals_distinct_results(self, allocator) -> None:
+        originals = [
+            "10.50.5.14/31",
+            "10.50.5.15/31",
+            "10.50.6.1/30",
+            "10.50.6.2/30",
+            "10.50.9.0/24",
+            "10.50.9.37/24",
+            "10.50.9.37",
+        ]
+        results = [allocator.allocate(value) for value in originals]
+        assert len(set(results)) == len(originals)
