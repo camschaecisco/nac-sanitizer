@@ -117,7 +117,7 @@ IP addresses are handled separately from profiles by a global [tree-walking scan
 **Network Infrastructure:**
 
 - **network_device_names** — Network device hostnames and CoA source hosts (uses `hostname_map` strategy for DEVICE-001 style output)
-- **network_device_groups** — Device group hierarchy names and descriptions (e.g., `Location#All Locations#Building-A`)
+- **network_device_groups** — Device group hierarchy names and descriptions (e.g., `Location#All Locations#Building-A`; uses `hierarchy_token`, which tokenizes each `#`-separated segment and keeps the `#` hierarchy, so `Location#All Locations#Building-A` becomes `NETWORK_DEVICE_GROUPS-001#NETWORK_DEVICE_GROUPS-002#NETWORK_DEVICE_GROUPS-003`. The same segment gets the same token in group names and in each device's `NetworkDeviceGroupList`)
 - **repository_config** — Backup repository names and paths
 
 **TrustSec and Segmentation:**

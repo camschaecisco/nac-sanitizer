@@ -30,6 +30,27 @@ class TokenStrategy:
         return token
 
 
+class HierarchyTokenStrategy:
+    """Tokenize each ``#``-separated segment, keeping the hierarchy intact.
+
+    ISE encodes network device group paths as ``Root#Parent#Child``. Tokenizing
+    the whole string loses the parent/child structure, so each segment is
+    tokenized on its own (via the shared token strategy, so equal segments get
+    equal tokens everywhere) and the ``#`` separators are preserved.
+    """
+
+    SEPARATOR = "#"
+
+    def __init__(self, token_strategy: TokenStrategy) -> None:
+        self._token = token_strategy
+
+    def redact(self, value: str, category: str | None = None) -> str:
+        return self.SEPARATOR.join(
+            self._token.redact(segment, category) if segment else segment
+            for segment in value.split(self.SEPARATOR)
+        )
+
+
 class HostnameMapStrategy:
     """Map hostnames to generic sequential identifiers.
 
@@ -141,7 +162,9 @@ class StrategyRegistry:
         self._register_defaults()
 
     def _register_defaults(self) -> None:
-        self._strategies["token"] = TokenStrategy()
+        token = TokenStrategy()
+        self._strategies["token"] = token
+        self._strategies["hierarchy_token"] = HierarchyTokenStrategy(token)
         self._strategies["hostname_map"] = HostnameMapStrategy()
         self._strategies["constant"] = ConstantStrategy()
         self._strategies["hash"] = HashStrategy()

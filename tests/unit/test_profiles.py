@@ -290,6 +290,7 @@ class TestISEProfileRegistry:
     def test_ise_rules_have_valid_strategies(self) -> None:
         valid_strategies = {
             "token",
+            "hierarchy_token",
             "ip_map",
             "hostname_map",
             "constant",
@@ -3174,18 +3175,80 @@ class TestProfileIntegration:
         sanitized = json.loads((output_dir / "ise.json").read_text())
         device = sanitized["network_device"][0]["data"]
         assert device["NetworkDeviceGroupList"] == [
-            "NETWORK_DEVICE_GROUPS-001",
-            "NETWORK_DEVICE_GROUPS-002",
+            "NETWORK_DEVICE_GROUPS-001#NETWORK_DEVICE_GROUPS-002"
+            "#NETWORK_DEVICE_GROUPS-003#NETWORK_DEVICE_GROUPS-004",
+            "NETWORK_DEVICE_GROUPS-005#NETWORK_DEVICE_GROUPS-006"
+            "#NETWORK_DEVICE_GROUPS-007#NETWORK_DEVICE_GROUPS-008",
         ]
 
         groups = sanitized["network_device_group"]
-        assert groups[0]["data"]["name"] == "NETWORK_DEVICE_GROUPS-003"
-        assert groups[0]["data"]["description"] == "NETWORK_DEVICE_GROUPS-005"
+        # Same segments as the device reference: Location#All Locations#Building-A
+        assert groups[0]["data"]["name"] == (
+            "NETWORK_DEVICE_GROUPS-001#NETWORK_DEVICE_GROUPS-002"
+            "#NETWORK_DEVICE_GROUPS-003"
+        )
+        assert groups[0]["data"]["description"] == "NETWORK_DEVICE_GROUPS-009"
         # Non-sensitive identifiers preserved
         assert groups[0]["data"]["id"] == "394f7b70-08d2-11f0-b6a6-96c23bf9c01f"
         assert groups[0]["data"]["othername"] == "Location"
         assert groups[1]["data"]["id"] == "70c79c30-8bff-11e6-996c-525400b48521"
         assert groups[1]["data"]["othername"] == "Device Type"
+
+    def test_ise_network_device_groups_keep_hierarchy(self, tmp_path) -> None:
+        """hierarchy_token keeps '#' so group names and device references stay linked.
+
+        ``HierarchyTokenStrategy.redact`` splits on '#' and tokenizes each
+        segment, so a group name and a device's NetworkDeviceGroupList entry
+        for the same path produce the same string, and a child's name extends
+        its parent's name.
+        """
+        data = self._network_device_fixture()
+        data["network_device_group"].append(
+            {
+                "data": {
+                    "id": "11111111-2222-3333-4444-555555555555",
+                    "name": "Location#All Locations#Building-A#Floor-3",
+                    "description": "",
+                    "othername": "Location",
+                }
+            }
+        )
+        input_file = tmp_path / "ise.json"
+        input_file.write_text(json.dumps(data))
+
+        config = SanitizerConfig(
+            profiles=["ise"],
+            packs=PackConfig(enable=["network_device_groups"]),
+        )
+        Sanitizer(config).run(input_file, tmp_path / "output")
+
+        sanitized = json.loads((tmp_path / "output" / "ise.json").read_text())
+        device_refs = sanitized["network_device"][0]["data"]["NetworkDeviceGroupList"]
+        names = [g["data"]["name"] for g in sanitized["network_device_group"]]
+
+        # Depth is preserved: 4, 2 and 3 segments in, 4, 2 and 3 out
+        assert [n.count("#") for n in names] == [2, 1, 3]
+        assert [r.count("#") for r in device_refs] == [3, 3]
+        # Child group name matches the device's reference to it
+        assert names[2] == device_refs[0]
+        # Parent group name is a prefix of the child's name
+        assert names[2].startswith(names[0] + "#")
+        # No original segment survives
+        raw = json.dumps(
+            [
+                device_refs,
+                names,
+                [g["data"]["description"] for g in sanitized["network_device_group"]],
+            ]
+        )
+        for original in (
+            "Building-A",
+            "Floor-3",
+            "All Locations",
+            "Switch",
+            "Catalyst",
+        ):
+            assert original not in raw
 
     def test_ise_authorization_profiles_excluded_by_default(self, tmp_path) -> None:
         """ISE authorization_profiles pack (optional tier) is not applied unless enabled."""
