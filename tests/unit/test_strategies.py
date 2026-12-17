@@ -8,6 +8,7 @@ import pytest
 from nac_sanitizer.engine.strategies import (
     ConstantStrategy,
     HashStrategy,
+    HierarchyTokenStrategy,
     HostnameMapStrategy,
     PreserveFormatStrategy,
     StrategyRegistry,
@@ -52,6 +53,46 @@ class TestTokenStrategy:
         b = s.redact("val2", "CAT_B")
         assert a == "CAT_A-001"
         assert b == "CAT_B-001"
+
+
+@pytest.mark.unit
+class TestHierarchyTokenStrategy:
+    def test_keeps_separators_and_tokenizes_each_segment(self) -> None:
+        s = HierarchyTokenStrategy(TokenStrategy())
+        assert s.redact("A#B#C", "NDG") == "NDG-001#NDG-002#NDG-003"
+
+    def test_shared_segments_get_same_token(self) -> None:
+        s = HierarchyTokenStrategy(TokenStrategy())
+        parent = s.redact("A#B", "NDG")
+        child = s.redact("A#B#C", "NDG")
+        assert child == parent + "#NDG-003"
+
+    def test_value_without_separator_is_a_single_token(self) -> None:
+        s = HierarchyTokenStrategy(TokenStrategy())
+        assert s.redact("plain", "NDG") == "NDG-001"
+
+    def test_empty_segments_are_preserved(self) -> None:
+        s = HierarchyTokenStrategy(TokenStrategy())
+        assert s.redact("A##B", "NDG") == "NDG-001##NDG-002"
+
+    def test_leading_and_trailing_separators_are_preserved(self) -> None:
+        s = HierarchyTokenStrategy(TokenStrategy())
+        assert s.redact("#A#", "NDG") == "#NDG-001#"
+
+    def test_empty_value_is_unchanged(self) -> None:
+        s = HierarchyTokenStrategy(TokenStrategy())
+        assert s.redact("", "NDG") == ""
+
+    def test_shares_counter_with_token_strategy(self) -> None:
+        token = TokenStrategy()
+        s = HierarchyTokenStrategy(token)
+        assert token.redact("x", "NDG") == "NDG-001"
+        assert s.redact("x#y", "NDG") == "NDG-001#NDG-002"
+
+    def test_registry_uses_one_token_instance(self) -> None:
+        r = StrategyRegistry()
+        assert r.apply("token", "x", "NDG") == "NDG-001"
+        assert r.apply("hierarchy_token", "x#y", "NDG") == "NDG-001#NDG-002"
 
 
 @pytest.mark.unit
