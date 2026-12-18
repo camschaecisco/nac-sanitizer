@@ -590,3 +590,148 @@ class TestReferencesToBuiltInObjects:
         assert na[0]["securityGroup"] == "Employees"
         assert na[1]["profile"] != ["Corp Authz"]
         assert na[1]["securityGroup"] != "Corp_SGT"
+
+
+TOKEN_LIKE = re.compile(r"[A-Z][A-Z0-9_]*[-_]\d{3}")
+
+
+@pytest.mark.unit
+class TestDeviceSecretsAreSanitized:
+    def test_snmpv3_and_trustsec_secrets_use_default_rules(self, tmp_path) -> None:
+        data = {
+            "network_device": [
+                {
+                    "data": {
+                        "name": "sw01",
+                        "snmpsettings": {
+                            "authPassword": "example-auth",
+                            "privacyPassword": "example-priv",
+                        },
+                        "trustsecsettings": {
+                            "deviceAuthenticationSettings": {
+                                "sgaDeviceId": "EXAMPLE-DEVICE-01",
+                                "sgaDevicePassword": "example-device-pw",
+                            }
+                        },
+                    }
+                }
+            ]
+        }
+        # no packs enabled: these are default-tier rules
+        out = _run(tmp_path, data, [])["network_device"][0]["data"]
+        snmp = out["snmpsettings"]
+        trustsec = out["trustsecsettings"]["deviceAuthenticationSettings"]
+        for value in (
+            snmp["authPassword"],
+            snmp["privacyPassword"],
+            trustsec["sgaDeviceId"],
+            trustsec["sgaDevicePassword"],
+        ):
+            assert TOKEN_LIKE.fullmatch(value), value
+
+    def test_snmpv3_username_is_sanitized_with_the_usernames_pack(
+        self, tmp_path
+    ) -> None:
+        data = {
+            "network_device": [{"data": {"snmpsettings": {"username": "snmpuser"}}}]
+        }
+        out = _run(tmp_path, data, ["usernames"])["network_device"][0]["data"]
+        assert out["snmpsettings"]["username"] != "snmpuser"
+
+
+@pytest.mark.unit
+class TestLibraryConditionsKeepTheirNames:
+    def test_definitions_and_rule_references(self, tmp_path) -> None:
+        data = {
+            "network_access_condition": [
+                {"data": {"name": "Wired_MAB"}},
+                {"data": {"name": "Corp_Condition"}},
+            ],
+            "device_admin_condition": [
+                {"data": {"name": "EAP-TLS"}},
+                {"data": {"name": "Corp_Admin_Condition"}},
+            ],
+            "network_access_authorization_rule": [
+                {
+                    "data": {
+                        "rule": {
+                            "condition": {
+                                "conditionType": "ConditionReference",
+                                "name": "Wired_MAB",
+                                "children": [
+                                    {"name": "Wireless_802.1X"},
+                                    {"name": "Corp_Condition"},
+                                ],
+                            }
+                        }
+                    }
+                }
+            ],
+        }
+        out = _run(
+            tmp_path,
+            data,
+            [
+                "network_access_policy_names",
+                "network_access_condition_values",
+                "device_admin_policy_names",
+                "device_admin_condition_values",
+            ],
+        )
+        na = [o["data"]["name"] for o in out["network_access_condition"]]
+        assert na[0] == "Wired_MAB"
+        assert na[1] != "Corp_Condition"
+        da = [o["data"]["name"] for o in out["device_admin_condition"]]
+        assert da[0] == "EAP-TLS"
+        assert da[1] != "Corp_Admin_Condition"
+        cond = out["network_access_authorization_rule"][0]["data"]["rule"]["condition"]
+        assert cond["name"] == "Wired_MAB"
+        assert [c["name"] for c in cond["children"]] == ["Wireless_802.1X", na[1]]
+
+
+@pytest.mark.unit
+class TestSgaclsAndDefaultDevice:
+    def test_builtin_sgacls_keep_names_and_cell_ids_are_untouched(
+        self, tmp_path
+    ) -> None:
+        cell_ref = "92951ac0-8c01-11e6-996c-525400b48521"
+        data = {
+            "trustsec_security_group_acl": [
+                {"data": {"name": "Permit IP", "description": "Permit IP SGACL"}},
+                {"data": {"name": "Permit_IP_Log"}},
+                {"data": {"name": "Corp_ACL"}},
+            ],
+            # cells refer to an SGACL by id, which a converter resolves to the
+            # SGACL's name: the id must stay as it is
+            "trustsec_egress_matrix_cell": [{"data": {"sgacls": [cell_ref]}}],
+        }
+        out = _run(tmp_path, data, ["security_groups"])
+        names = [o["data"]["name"] for o in out["trustsec_security_group_acl"]]
+        assert names[:2] == ["Permit IP", "Permit_IP_Log"]
+        assert names[2] != "Corp_ACL"
+        assert out["trustsec_egress_matrix_cell"][0]["data"]["sgacls"] == [cell_ref]
+
+    def test_default_network_device_keeps_its_name(self, tmp_path) -> None:
+        data = {
+            "network_device": [
+                {
+                    "data": {
+                        "name": "Default Device",
+                        "description": "Default Network Device",
+                    }
+                },
+                {"data": {"name": "core-sw01", "description": "Core switch"}},
+                {
+                    "data": {
+                        "name": "edge-sw02",
+                        "description": "Default Network Device",
+                    }
+                },
+            ]
+        }
+        out = _run(tmp_path, data, ["network_device_names"])["network_device"]
+        names = [o["data"]["name"] for o in out]
+        assert names[0] == "Default Device"
+        assert names[1] != "core-sw01" and names[1].startswith("DEVICE-")
+        # the default device is recognized by the description ISE gives it
+        assert names[2] == "edge-sw02"

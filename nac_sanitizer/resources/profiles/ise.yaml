@@ -32,6 +32,9 @@ packs:
       - "$..previousSharedSecret"
       - "$..password"
       - "$..enablePassword"
+      - "$..authPassword"
+      - "$..privacyPassword"
+      - "$..sgaDevicePassword"
 
   snmp_communities:
     tier: default
@@ -46,6 +49,7 @@ packs:
     strategy: token
     paths:
       - "$..userName"
+      - "$.network_device[*].data.snmpsettings.username"
 
   mac_addresses:
     tier: optional
@@ -153,7 +157,13 @@ packs:
         preserve_when:
           field: name
           values: *sgt_builtins
-      - "$.trustsec_security_group_acl[*].data.name"
+      - path: "$.trustsec_security_group_acl[*].data.name"
+        strategy: token
+        preserve: &builtin_sgacls
+          - Deny IP
+          - Deny_IP_Log
+          - Permit IP
+          - Permit_IP_Log
       - "$.trustsec_egress_matrix_cell[*].data.name"
       - "$.trustsec_egress_matrix_cell_default[*].data.name"
 
@@ -171,12 +181,18 @@ packs:
       - "$..deviceConfigurationDeployment.enableModePassword"
       - "$..deviceConfigurationDeployment.execModePassword"
       - "$..deviceConfigurationDeployment.execModeUsername"
+      - "$..sgaDeviceId"
 
   network_device_names:
     tier: optional
     strategy: hostname_map
     paths:
-      - "$.network_device[*].data.name"
+      - path: "$.network_device[*].data.name"
+        strategy: hostname_map
+        preserve_when:
+          field: description
+          values:
+            - Default Network Device
       - "$..sgaNotificationAndUpdates.coaSourceHost"
 
   network_device_groups:
@@ -303,7 +319,31 @@ packs:
     paths:
       - "$.device_admin_policy_set[*].data.name"
       - "$.device_admin_policy_set_update_ranks[*].data.name"
-      - "$.device_admin_condition[*].data.name"
+      # ISE's library conditions are recognized by name, in their definitions
+      # and in the rules that refer to them.
+      - path: "$.device_admin_condition[*].data.name"
+        strategy: token
+        preserve: &library_conditions
+          - 5G
+          - BYOD_is_Registered
+          - Catalyst_Switch_Local_Web_Authentication
+          - Compliance_Unknown_Devices
+          - Compliant_Devices
+          - EAP-MSCHAPv2
+          - EAP-TLS
+          - Guest_Flow
+          - MAC_in_SAN
+          - Network_Access_Authentication_Passed
+          - Non_Cisco_Profiled_Phones
+          - Non_Compliant_Devices
+          - Switch_Local_Web_Authentication
+          - Switch_Web_Authentication
+          - WLC_Web_Authentication
+          - Wired_802.1X
+          - Wired_MAB
+          - Wireless_802.1X
+          - Wireless_Access
+          - Wireless_MAB
       - "$..rule.name"
 
   device_admin_condition_values:
@@ -313,11 +353,15 @@ packs:
       - "$..condition.attributeValue"
       - "$..condition.attributeName"
       - "$..condition.dictionaryName"
-      - "$..condition.name"
+      - path: "$..condition.name"
+        strategy: token
+        preserve: *library_conditions
       - "$..children[*].attributeValue"
       - "$..children[*].attributeName"
       - "$..children[*].dictionaryName"
-      - "$..children[*].name"
+      - path: "$..children[*].name"
+        strategy: token
+        preserve: *library_conditions
 
   device_admin_authz_refs:
     tier: optional
@@ -354,7 +398,9 @@ packs:
     paths:
       - "$.network_access_policy_set[*].data.name"
       - "$.network_access_policy_set_update_ranks[*].data.name"
-      - "$.network_access_condition[*].data.name"
+      - path: "$.network_access_condition[*].data.name"
+        strategy: token
+        preserve: *library_conditions
       - "$.network_access_dictionary[*].data.name"
       - "$.network_access_dictionary[*].data.description"
 
@@ -365,11 +411,15 @@ packs:
       - "$..condition.attributeValue"
       - "$..condition.attributeName"
       - "$..condition.dictionaryName"
-      - "$..condition.name"
+      - path: "$..condition.name"
+        strategy: token
+        preserve: *library_conditions
       - "$..children[*].attributeValue"
       - "$..children[*].attributeName"
       - "$..children[*].dictionaryName"
-      - "$..children[*].name"
+      - path: "$..children[*].name"
+        strategy: token
+        preserve: *library_conditions
 
   network_access_authz_refs:
     tier: optional

@@ -4681,11 +4681,12 @@ class TestProfileIntegration:
         assert policy_set["name"] == "NETWORK_ACCESS_POLICY_NAMES-001"
 
         condition = sanitized["network_access_condition"][0]["data"]
-        assert condition["name"] == "NETWORK_ACCESS_POLICY_NAMES-002"
+        # Wired_802.1X is one of ISE's library conditions and keeps its name.
+        assert condition["name"] == "Wired_802.1X"
 
         dictionary = sanitized["network_access_dictionary"][0]["data"]
-        assert dictionary["name"] == "NETWORK_ACCESS_POLICY_NAMES-003"
-        assert dictionary["description"] == "NETWORK_ACCESS_POLICY_NAMES-004"
+        assert dictionary["name"] == "NETWORK_ACCESS_POLICY_NAMES-002"
+        assert dictionary["description"] == "NETWORK_ACCESS_POLICY_NAMES-003"
 
         # Fields outside the network_access_policy_names pack are untouched,
         # e.g. the nested policy-set condition's own "name" field (that
@@ -4736,18 +4737,18 @@ class TestProfileIntegration:
         authn_rule = children["network_access_authentication_rule"][0]["data"]
         cond_children = authn_rule["rule"]["condition"]["children"]
         assert (
-            cond_children[0]["attributeValue"] == "NETWORK_ACCESS_CONDITION_VALUES-005"
+            cond_children[0]["attributeValue"] == "NETWORK_ACCESS_CONDITION_VALUES-004"
         )
         assert (
-            cond_children[0]["attributeName"] == "NETWORK_ACCESS_CONDITION_VALUES-007"
+            cond_children[0]["attributeName"] == "NETWORK_ACCESS_CONDITION_VALUES-006"
         )
         assert (
-            cond_children[0]["dictionaryName"] == "NETWORK_ACCESS_CONDITION_VALUES-009"
+            cond_children[0]["dictionaryName"] == "NETWORK_ACCESS_CONDITION_VALUES-008"
         )
         assert cond_children[0]["conditionType"] == "ConditionAttributes"
         assert cond_children[0]["operator"] == "contains"
         assert (
-            cond_children[1]["attributeValue"] == "NETWORK_ACCESS_CONDITION_VALUES-006"
+            cond_children[1]["attributeValue"] == "NETWORK_ACCESS_CONDITION_VALUES-005"
         )
         assert cond_children[1]["operator"] == "equals"
 

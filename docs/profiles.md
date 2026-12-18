@@ -85,9 +85,9 @@ IP addresses are handled separately from profiles by a global [tree-walking scan
 
 ### Default Tier (always applied)
 
-- **credentials** — RADIUS shared secrets (`radiusSharedSecret`, `sharedSecret`, `previousSharedSecret`), passwords (`password`, `enablePassword`)
+- **credentials** — RADIUS shared secrets (`radiusSharedSecret`, `sharedSecret`, `previousSharedSecret`), passwords (`password`, `enablePassword`), SNMPv3 keys (`authPassword`, `privacyPassword`) and the TrustSec device password (`sgaDevicePassword`)
 - **snmp_communities** — SNMP read/write community strings (`roCommunity`, `rwCommunity`)
-- **device_trustsec_credentials** — TrustSec device deployment credentials (`enableModePassword`, `execModePassword`, `execModeUsername` inside `deviceConfigurationDeployment`)
+- **device_trustsec_credentials** — TrustSec device deployment credentials (`enableModePassword`, `execModePassword`, `execModeUsername` inside `deviceConfigurationDeployment`) and the TrustSec device ID (`sgaDeviceId`)
 - **personal_info** — AD advanced settings first/last name attributes (`advancedSettings.firstName`, `advancedSettings.lastName`)
 - **user_personal_info** — Internal ISE user PII (`internal_user[*].data.name`, `.firstName`, `.lastName`, `.email`)
 - **endpoint_custom_pii** — User email in endpoint custom attributes (`customAttributes.customAttributes.UserEmail`)
@@ -128,6 +128,10 @@ For ISE's own objects (TACACS profiles such as `Deny All Shell Profile`, the bui
 ```
 
 Tools that read the sanitized export recognize these objects by their name or description and skip them as defaults. The condition is on the name, so a customer object that copies a built-in's description is still sanitized.
+
+The same applies to ISE's library conditions (such as `Wired_MAB`), in their definitions and in the rules that refer to them, to the four built-in SGACLs (`Permit IP`, `Deny IP` and their log variants), and to the default network device. The default network device is recognized by its description, because its name could not be confirmed on a node.
+
+Token issuing is idempotent: a value that is already a token is never tokenized again. Two packs that list the same path would otherwise tokenize each other's output, and a reference would get a token that matches no definition.
 
 ### Optional Tier (enable with `packs.enable`)
 
@@ -172,7 +176,7 @@ Tools that read the sanitized export recognize these objects by their name or de
 
 **Other:**
 
-- **usernames** — Username fields (`userName`)
+- **usernames** — Username fields (`userName`) and the SNMPv3 username on network devices
 - **mac_addresses** — MAC address fields (`mac`, uses `preserve_format`)
 - **domains** — Domain fields (`domain`)
 
