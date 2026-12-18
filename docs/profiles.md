@@ -118,6 +118,17 @@ paths:
 
 A pack can also set `preserve` once for all of its paths.
 
+For ISE's own objects (TACACS profiles such as `Deny All Shell Profile`, the built-in identity source sequences, authorization profiles such as `PermitAccess`, security groups such as `Employees`, and the default endpoint identity groups) the profile keeps the name, and `preserve_when` keeps the description too when the object's `name` is one of those built-ins:
+
+```yaml
+- path: "$.tacacs_profile[*].data.description"
+  preserve_when:
+    field: name
+    values: [Deny All Shell Profile]
+```
+
+Tools that read the sanitized export recognize these objects by their name or description and skip them as defaults. The condition is on the name, so a customer object that copies a built-in's description is still sanitized.
+
 ### Optional Tier (enable with `packs.enable`)
 
 **Policy and Access Control:**

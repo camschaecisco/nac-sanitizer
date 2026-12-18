@@ -507,3 +507,86 @@ class TestBuiltInObjectsKeepTheirNames:
         name = out[protocols][0]["data"]["name"]
         assert name != "Corp Service"
         assert out[key][0]["data"]["serviceName"] == name
+
+
+# (list in the export, pack, built-in name, the description ISE gives it)
+BUILTINS = [
+    (
+        "tacacs_profile",
+        "tacacs_profiles",
+        "Deny All Shell Profile",
+        "Deny All Shell Profile",
+    ),
+    (
+        "tacacs_profile",
+        "tacacs_profiles",
+        "Default Shell Profile",
+        "Default Shell Profile",
+    ),
+    (
+        "identity_source_sequence",
+        "identity_source_sequences",
+        "All_User_ID_Stores",
+        "A built-in Identity Sequence to include all User Identity Stores",
+    ),
+    (
+        "authorization_profile",
+        "authorization_profiles",
+        "PermitAccess",
+        "Default Profile with access type as Access-Accept",
+    ),
+    (
+        "trustsec_security_group",
+        "security_groups",
+        "Employees",
+        "Employee Security Group",
+    ),
+]
+
+
+@pytest.mark.unit
+class TestBuiltInObjectsKeepNameAndDescription:
+    """A downstream converter recognizes ISE's own objects by these two fields."""
+
+    @pytest.mark.parametrize(("key", "pack", "name", "description"), BUILTINS)
+    def test_builtin_is_unchanged_and_lookalike_is_not(
+        self, tmp_path, key: str, pack: str, name: str, description: str
+    ) -> None:
+        data = {
+            key: [
+                {"data": {"name": name, "description": description}},
+                # a customer object that copies the description but not the name
+                {"data": {"name": "Corp Object", "description": description}},
+            ]
+        }
+        out = _run(tmp_path, data, [pack])
+        builtin, lookalike = (o["data"] for o in out[key])
+        assert builtin == {"name": name, "description": description}
+        assert lookalike["name"] != "Corp Object"
+        assert lookalike["description"] != description
+
+
+@pytest.mark.unit
+class TestReferencesToBuiltInObjects:
+    def test_rule_references_keep_builtin_names(self, tmp_path) -> None:
+        data = {
+            "device_admin_authorization_rule": [
+                {"data": {"profile": "Deny All Shell Profile", "commands": []}},
+                {"data": {"profile": "Corp Shell", "commands": []}},
+            ],
+            "network_access_authorization_rule": [
+                {"data": {"profile": ["DenyAccess"], "securityGroup": "Employees"}},
+                {"data": {"profile": ["Corp Authz"], "securityGroup": "Corp_SGT"}},
+            ],
+        }
+        out = _run(
+            tmp_path, data, ["device_admin_authz_refs", "network_access_authz_refs"]
+        )
+        da = [r["data"]["profile"] for r in out["device_admin_authorization_rule"]]
+        assert da[0] == "Deny All Shell Profile"
+        assert da[1] != "Corp Shell"
+        na = [r["data"] for r in out["network_access_authorization_rule"]]
+        assert na[0]["profile"] == ["DenyAccess"]
+        assert na[0]["securityGroup"] == "Employees"
+        assert na[1]["profile"] != ["Corp Authz"]
+        assert na[1]["securityGroup"] != "Corp_SGT"

@@ -3536,15 +3536,21 @@ class TestProfileIntegration:
         seq_1 = sanitized["identity_source_sequence"][1]["data"]
 
         # Sensitive fields should be redacted
-        assert seq_0["name"] == "IDENTITY_SOURCE_SEQUENCES_001"
-        assert seq_1["name"] == "IDENTITY_SOURCE_SEQUENCES_002"
-        assert seq_0["description"] == "IDENTITY_SOURCE_SEQUENCES-003"
-        assert seq_1["description"] == "IDENTITY_SOURCE_SEQUENCES-004"
+        # A built-in sequence keeps its name and description, which is how the
+        # downstream converter recognizes and skips it. The second sequence's
+        # name is not ISE's (it uses hyphens), so it is tokenized.
+        assert seq_0["name"] == "All_User_ID_Stores"
+        assert (
+            seq_0["description"]
+            == "A built-in Identity Sequence to include all User Identity Stores"
+        )
+        assert seq_1["name"] == "IDENTITY_SOURCE_SEQUENCES_001"
+        assert seq_1["description"] == "IDENTITY_SOURCE_SEQUENCES-002"
         # ISE's built-in identity stores are not objects in the export, so they
         # keep their names; customer-specific stores are tokenized.
         assert seq_0["idSeqItem"][0]["idstore"] == "Internal Users"
-        assert seq_0["idSeqItem"][1]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-005"
-        assert seq_0["idSeqItem"][2]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-006"
+        assert seq_0["idSeqItem"][1]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-003"
+        assert seq_0["idSeqItem"][2]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-004"
         assert seq_1["idSeqItem"][0]["idstore"] == "Internal Users"
         assert seq_1["idSeqItem"][1]["idstore"] == "All_AD_Join_Points"
 
@@ -4047,8 +4053,9 @@ class TestProfileIntegration:
         assert endpoint_1["name"] == "00:00:00:00:00:02"
         # Group names are tokens, not format-preserved: ISE accepts only letters,
         # digits, "-" and "_" in them, and a preserved space or dot would fail.
-        assert group_0["name"] == "ENDPOINT_IDENTITIES-001"
-        assert group_1["name"] == "ENDPOINT_IDENTITIES-002"
+        # ("Profiled" is one of ISE's own groups and keeps its name.)
+        assert group_0["name"] == "Profiled"
+        assert group_1["name"] == "ENDPOINT_IDENTITIES-001"
         assert (
             group_0["description"] == "00000000 0003xxxx Xxxxx xxx xxxxxxxx xxxxxxxxx"
         )
@@ -4908,11 +4915,12 @@ class TestProfileIntegration:
         children = sanitized["network_access_policy_set"][0]["children"]
         authz_data = children["network_access_authorization_rule"][0]["data"]
         rule = authz_data["rule"]
+        # PermitAccess is one of ISE's own profiles and keeps its name.
         assert authz_data["profile"] == [
+            "PermitAccess",
             "NETWORK_ACCESS_AUTHZ_REFS-002",
-            "NETWORK_ACCESS_AUTHZ_REFS-003",
         ]
-        assert authz_data["securityGroup"] == "NETWORK_ACCESS_AUTHZ_REFS-004"
+        assert authz_data["securityGroup"] == "NETWORK_ACCESS_AUTHZ_REFS-003"
         assert rule["id"] == "auth-rule-001"
         assert rule["hitCounts"] == 500000
 

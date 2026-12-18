@@ -60,15 +60,20 @@ class ProfileRegistry:
                     path = entry["path"]
                     strategy = entry.get("strategy", pack_def["strategy"])
                     preserve = entry.get("preserve", pack_def.get("preserve", []))
+                    preserve_when = entry.get(
+                        "preserve_when", pack_def.get("preserve_when")
+                    )
                 else:
                     path = entry
                     strategy = pack_def["strategy"]
                     preserve = pack_def.get("preserve", [])
+                    preserve_when = pack_def.get("preserve_when")
                 rules.append(
                     RedactionRule(
                         path=path,
                         strategy=strategy,
                         preserve=list(preserve),
+                        preserve_when=preserve_when,
                         tier=pack_def.get("tier", "default"),
                         category=pack_name.upper(),
                     )

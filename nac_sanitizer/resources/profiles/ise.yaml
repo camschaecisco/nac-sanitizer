@@ -63,9 +63,20 @@ packs:
     tier: optional
     strategy: token
     paths:
+      # Built-in profiles keep their name and description, which the
+      # downstream converter recognizes them by.
       - path: "$.tacacs_profile[*].data.name"
         strategy: safe_token
-      - "$.tacacs_profile[*].data.description"
+        preserve: &tacacs_builtins
+          - Default Shell Profile
+          - Deny All Shell Profile
+          - PrivilegeLevel15
+          - WLC ALL
+          - WLC MONITOR
+      - path: "$.tacacs_profile[*].data.description"
+        preserve_when:
+          field: name
+          values: *tacacs_builtins
       - "$.tacacs_profile[*].data.sessionAttributes.sessionAttributeList[*].name"
       - "$.tacacs_profile[*].data.sessionAttributes.sessionAttributeList[*].value"
       - "$.tacacs_command_set[*].data.name"
@@ -119,8 +130,29 @@ packs:
     tier: optional
     strategy: token
     paths:
-      - "$.trustsec_security_group[*].data.name"
-      - "$.trustsec_security_group[*].data.description"
+      - path: "$.trustsec_security_group[*].data.name"
+        strategy: token
+        preserve: &sgt_builtins
+          - Auditors
+          - BYOD
+          - Contractors
+          - Developers
+          - Development_Servers
+          - Employees
+          - Guests
+          - Network_Services
+          - PCI_Servers
+          - Point_of_Sale_Systems
+          - Production_Servers
+          - Production_Users
+          - Quarantined_Systems
+          - Test_Servers
+          - TrustSec_Devices
+          - Unknown
+      - path: "$.trustsec_security_group[*].data.description"
+        preserve_when:
+          field: name
+          values: *sgt_builtins
       - "$.trustsec_security_group_acl[*].data.name"
       - "$.trustsec_egress_matrix_cell[*].data.name"
       - "$.trustsec_egress_matrix_cell_default[*].data.name"
@@ -159,8 +191,22 @@ packs:
     tier: optional
     strategy: token
     paths:
-      - "$.authorization_profile[*].data.name"
-      - "$.authorization_profile[*].data.description"
+      - path: "$.authorization_profile[*].data.name"
+        strategy: token
+        preserve: &authz_builtins
+          - Block_Wireless_Access
+          - Cisco_IP_Phones
+          - Cisco_Temporal_Onboard
+          - Cisco_WebAuth
+          - DenyAccess
+          - NSP_Onboard
+          - Non_Cisco_IP_Phones
+          - PermitAccess
+          - UDN
+      - path: "$.authorization_profile[*].data.description"
+        preserve_when:
+          field: name
+          values: *authz_builtins
       - "$.authorization_profile[*].data.vlan.nameID"
       - "$.authorization_profile[*].data.advancedAttributes[*].rightHandSideAttribueValue.value"
 
@@ -170,7 +216,16 @@ packs:
     paths:
       - path: "$.identity_source_sequence[*].data.name"
         strategy: safe_token
-      - "$.identity_source_sequence[*].data.description"
+        preserve: &builtin_sequences
+          - All_User_ID_Stores
+          - Certificate_Request_Sequence
+          - Guest_Portal_Sequence
+          - MyDevices_Portal_Sequence
+          - Sponsor_Portal_Sequence
+      - path: "$.identity_source_sequence[*].data.description"
+        preserve_when:
+          field: name
+          values: *builtin_sequences
       # Identity sources that ISE ships with. The data model accepts them by
       # name without the export defining them, so a token would point at
       # nothing.
@@ -227,6 +282,13 @@ packs:
       - "$.endpoint[*].data.name"
       - path: "$.endpoint_identity_group[*].data.name"
         strategy: token
+        preserve:
+          - All Groups
+          - Blocked List
+          - GuestEndpoints
+          - Profiled
+          - RegisteredDevices
+          - Unknown
       - "$.endpoint_identity_group[*].data.description"
 
   endpoint_custom_pii:
@@ -263,21 +325,27 @@ packs:
     paths:
       - path: "$..device_admin_authorization_rule[*].data.profile"
         strategy: safe_token
+        preserve: *tacacs_builtins
       - path: "$..device_admin_authorization_rule_update_ranks[*].data.profile"
         strategy: safe_token
+        preserve: *tacacs_builtins
       - "$..device_admin_authorization_rule[*].data.commands[*]"
       - "$..device_admin_authorization_rule_update_ranks[*].data.commands[*]"
       - path: "$..device_admin_authorization_exception_rule[*].data.profile"
         strategy: safe_token
+        preserve: *tacacs_builtins
       - "$..device_admin_authorization_exception_rule[*].data.commands[*]"
       - path: "$..device_admin_authorization_exception_rule_update_ranks[*].data.profile"
         strategy: safe_token
+        preserve: *tacacs_builtins
       - "$..device_admin_authorization_exception_rule_update_ranks[*].data.commands[*]"
       - path: "$..device_admin_authorization_global_exception_rule[*].data.profile"
         strategy: safe_token
+        preserve: *tacacs_builtins
       - "$..device_admin_authorization_global_exception_rule[*].data.commands[*]"
       - path: "$..device_admin_authorization_global_exception_rule_update_ranks[*].data.profile"
         strategy: safe_token
+        preserve: *tacacs_builtins
       - "$..device_admin_authorization_global_exception_rule_update_ranks[*].data.commands[*]"
 
   network_access_policy_names:
@@ -307,18 +375,42 @@ packs:
     tier: optional
     strategy: token
     paths:
-      - "$..network_access_authorization_rule[*].data.profile[*]"
-      - "$..network_access_authorization_rule_update_ranks[*].data.profile[*]"
-      - "$..network_access_authorization_rule[*].data.securityGroup"
-      - "$..network_access_authorization_rule_update_ranks[*].data.securityGroup"
-      - "$..network_access_authorization_exception_rule[*].data.profile[*]"
-      - "$..network_access_authorization_exception_rule[*].data.securityGroup"
-      - "$..network_access_authorization_exception_rule_update_ranks[*].data.profile[*]"
-      - "$..network_access_authorization_exception_rule_update_ranks[*].data.securityGroup"
-      - "$..network_access_authorization_global_exception_rule[*].data.profile[*]"
-      - "$..network_access_authorization_global_exception_rule[*].data.securityGroup"
-      - "$..network_access_authorization_global_exception_rule_update_ranks[*].data.profile[*]"
-      - "$..network_access_authorization_global_exception_rule_update_ranks[*].data.securityGroup"
+      - path: "$..network_access_authorization_rule[*].data.profile[*]"
+        strategy: token
+        preserve: *authz_builtins
+      - path: "$..network_access_authorization_rule_update_ranks[*].data.profile[*]"
+        strategy: token
+        preserve: *authz_builtins
+      - path: "$..network_access_authorization_rule[*].data.securityGroup"
+        strategy: token
+        preserve: *sgt_builtins
+      - path: "$..network_access_authorization_rule_update_ranks[*].data.securityGroup"
+        strategy: token
+        preserve: *sgt_builtins
+      - path: "$..network_access_authorization_exception_rule[*].data.profile[*]"
+        strategy: token
+        preserve: *authz_builtins
+      - path: "$..network_access_authorization_exception_rule[*].data.securityGroup"
+        strategy: token
+        preserve: *sgt_builtins
+      - path: "$..network_access_authorization_exception_rule_update_ranks[*].data.profile[*]"
+        strategy: token
+        preserve: *authz_builtins
+      - path: "$..network_access_authorization_exception_rule_update_ranks[*].data.securityGroup"
+        strategy: token
+        preserve: *sgt_builtins
+      - path: "$..network_access_authorization_global_exception_rule[*].data.profile[*]"
+        strategy: token
+        preserve: *authz_builtins
+      - path: "$..network_access_authorization_global_exception_rule[*].data.securityGroup"
+        strategy: token
+        preserve: *sgt_builtins
+      - path: "$..network_access_authorization_global_exception_rule_update_ranks[*].data.profile[*]"
+        strategy: token
+        preserve: *authz_builtins
+      - path: "$..network_access_authorization_global_exception_rule_update_ranks[*].data.securityGroup"
+        strategy: token
+        preserve: *sgt_builtins
       - path: "$..identitySourceName"
         strategy: safe_token
         preserve: *identity_store_builtins
