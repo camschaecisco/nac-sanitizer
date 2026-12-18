@@ -63,7 +63,8 @@ packs:
     tier: optional
     strategy: token
     paths:
-      - "$.tacacs_profile[*].data.name"
+      - path: "$.tacacs_profile[*].data.name"
+        strategy: safe_token
       - "$.tacacs_profile[*].data.description"
       - "$.tacacs_profile[*].data.sessionAttributes.sessionAttributeList[*].name"
       - "$.tacacs_profile[*].data.sessionAttributes.sessionAttributeList[*].value"
@@ -79,10 +80,12 @@ packs:
 
   policy_names:
     tier: optional
-    strategy: token
+    strategy: safe_token
     paths:
       - "$.allowed_protocols[*].data.name"
       - "$.allowed_protocols_tacacs[*].data.name"
+      - "$.network_access_policy_set[*].data.serviceName"
+      - "$.device_admin_policy_set[*].data.serviceName"
 
   downloadable_acl_names:
     tier: optional
@@ -95,13 +98,8 @@ packs:
     strategy: token
     paths:
       - "$.certificate_authentication_profile[*].data.name"
+      - "$.identity_source_sequence[*].data.certificateAuthenticationProfile"
       - "$..externalIdentityStoreName"
-
-  license_tier_names:
-    tier: optional
-    strategy: token
-    paths:
-      - "$.license_tier_state[*].data[*].name"
 
   security_groups:
     tier: optional
@@ -156,7 +154,8 @@ packs:
     tier: optional
     strategy: token
     paths:
-      - "$.identity_source_sequence[*].data.name"
+      - path: "$.identity_source_sequence[*].data.name"
+        strategy: safe_token
       - "$.identity_source_sequence[*].data.description"
       - "$.identity_source_sequence[*].data.idSeqItem[*].idstore"
 
@@ -196,7 +195,8 @@ packs:
     strategy: preserve_format
     paths:
       - "$.endpoint[*].data.name"
-      - "$.endpoint_identity_group[*].data.name"
+      - path: "$.endpoint_identity_group[*].data.name"
+        strategy: token
       - "$.endpoint_identity_group[*].data.description"
 
   endpoint_custom_pii:
@@ -231,8 +231,10 @@ packs:
     tier: optional
     strategy: token
     paths:
-      - "$..device_admin_authorization_rule[*].data.profile"
-      - "$..device_admin_authorization_rule_update_ranks[*].data.profile"
+      - path: "$..device_admin_authorization_rule[*].data.profile"
+        strategy: safe_token
+      - path: "$..device_admin_authorization_rule_update_ranks[*].data.profile"
+        strategy: safe_token
       - "$..device_admin_authorization_rule[*].data.commands[*]"
       - "$..device_admin_authorization_rule_update_ranks[*].data.commands[*]"
 
@@ -267,7 +269,8 @@ packs:
       - "$..network_access_authorization_rule_update_ranks[*].data.profile[*]"
       - "$..network_access_authorization_rule[*].data.securityGroup"
       - "$..network_access_authorization_rule_update_ranks[*].data.securityGroup"
-      - "$..identitySourceName"
+      - path: "$..identitySourceName"
+        strategy: safe_token
 
   network_access_api_links:
     tier: optional

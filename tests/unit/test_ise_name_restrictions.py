@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2025 Christopher Hart
+
+"""Sanitized ISE names must stay valid for the ISE fields they replace.
+
+The character classes and length limits below are what ISE enforces on a name,
+found by creating objects with every ASCII punctuation character, spaces,
+non-ASCII letters and a range of lengths. Where the ISE as Code data model is
+stricter than ISE, the stricter rule is used, because the sanitized export is
+meant to pass the data model.
+"""
+
+import json
+import re
+
+import pytest
+
+from nac_sanitizer.config.models import PackConfig, SanitizerConfig
+from nac_sanitizer.engine.strategies import StrategyRegistry, TokenStrategy
+from nac_sanitizer.sanitizer import Sanitizer
+
+PACKS = [
+    "tacacs_profiles",
+    "policy_names",
+    "identity_source_sequences",
+    "identity_sources",
+    "endpoint_identities",
+    "device_admin_authz_refs",
+    "network_access_authz_refs",
+]
+
+# Original names chosen to be hostile: spaces, dots, hyphens, mixed case.
+TACACS_PROFILE = "Shell Profile.A-1"
+TACACS_PROTOCOL = "Corp TACACS.v2-prod"
+SEQUENCE = "Corp-Seq.1"
+CERT_PROFILE = "Corp Cert.Profile-1"
+GROUPS = ["Cameras 2.0", "Printer-Group", "Badge.Readers v3"]
+
+# field -> (regex of allowed names, maximum length)
+RULES = {
+    "tacacs_profile": (r"[A-Za-z0-9_ ]+", 64),
+    "allowed_protocols_tacacs": (r"[A-Za-z0-9_ ]+", 32),
+    "identity_source_sequence": (r"[A-Za-z0-9_]+", 32),
+    "endpoint_identity_group": (r"[A-Za-z0-9_\-]+", 150),
+}
+
+
+def _export() -> dict:
+    return {
+        "tacacs_profile": [{"data": {"name": TACACS_PROFILE, "description": "d"}}],
+        "allowed_protocols_tacacs": [{"data": {"name": TACACS_PROTOCOL}}],
+        "identity_source_sequence": [
+            {
+                "data": {
+                    "name": SEQUENCE,
+                    "description": "d",
+                    "idSeqItem": [{"idstore": "Corp AD"}],
+                    "certificateAuthenticationProfile": CERT_PROFILE,
+                }
+            }
+        ],
+        "certificate_authentication_profile": [{"data": {"name": CERT_PROFILE}}],
+        "device_admin_policy_set": [
+            {"data": {"name": "Admin Set", "serviceName": TACACS_PROTOCOL}}
+        ],
+        "endpoint_identity_group": [{"data": {"name": n}} for n in GROUPS],
+        "device_admin_authorization_rule": [
+            {"data": {"profile": TACACS_PROFILE, "commands": []}}
+        ],
+        "network_access_authentication_rule": [
+            {"data": {"identitySourceName": SEQUENCE}}
+        ],
+    }
+
+
+@pytest.fixture
+def sanitized(tmp_path) -> dict:
+    input_file = tmp_path / "ise.json"
+    input_file.write_text(json.dumps(_export()))
+    config = SanitizerConfig(profiles=["ise"], packs=PackConfig(enable=PACKS))
+    output_dir = tmp_path / "out"
+    Sanitizer(config).run(input_file, output_dir)
+    return json.loads((output_dir / "ise.json").read_text())
+
+
+@pytest.mark.unit
+class TestIseNamesStayValid:
+    @pytest.mark.parametrize("field", sorted(RULES))
+    def test_sanitized_names_fit_the_allowed_characters(
+        self, sanitized: dict, field: str
+    ) -> None:
+        pattern, max_length = RULES[field]
+        names = [item["data"]["name"] for item in sanitized[field]]
+        assert names
+        for name in names:
+            assert re.fullmatch(pattern, name), f"{field}: {name!r}"
+            assert len(name) <= max_length, f"{field}: {name!r}"
+
+    @pytest.mark.parametrize("field", sorted(RULES))
+    def test_names_are_actually_replaced(self, sanitized: dict, field: str) -> None:
+        originals = {
+            "tacacs_profile": [TACACS_PROFILE],
+            "allowed_protocols_tacacs": [TACACS_PROTOCOL],
+            "identity_source_sequence": [SEQUENCE],
+            "endpoint_identity_group": GROUPS,
+        }[field]
+        names = [item["data"]["name"] for item in sanitized[field]]
+        assert not set(names) & set(originals)
+
+    def test_endpoint_group_tokens_are_distinct(self, sanitized: dict) -> None:
+        names = [i["data"]["name"] for i in sanitized["endpoint_identity_group"]]
+        assert len(set(names)) == len(GROUPS)
+
+
+@pytest.mark.unit
+class TestReferencesStayConsistent:
+    def test_authorization_rule_profile_matches_profile_name(
+        self, sanitized: dict
+    ) -> None:
+        profile = sanitized["tacacs_profile"][0]["data"]["name"]
+        rule = sanitized["device_admin_authorization_rule"][0]["data"]["profile"]
+        assert rule == profile
+
+    def test_identity_source_name_matches_sequence_name(self, sanitized: dict) -> None:
+        sequence = sanitized["identity_source_sequence"][0]["data"]["name"]
+        ref = sanitized["network_access_authentication_rule"][0]["data"][
+            "identitySourceName"
+        ]
+        assert ref == sequence
+
+    def test_reference_to_a_profile_missing_from_the_export_stays_valid(
+        self, tmp_path
+    ) -> None:
+        """A rule can name a built-in profile that the export does not list.
+
+        The reference is then the first sighting of the name, so its own
+        strategy decides the token's shape.
+        """
+        data = {
+            "device_admin_authorization_rule": [
+                {"data": {"profile": "Deny All.Shell-Profile", "commands": []}}
+            ]
+        }
+        input_file = tmp_path / "ise.json"
+        input_file.write_text(json.dumps(data))
+        config = SanitizerConfig(
+            profiles=["ise"], packs=PackConfig(enable=["device_admin_authz_refs"])
+        )
+        Sanitizer(config).run(input_file, tmp_path / "out")
+        out = json.loads((tmp_path / "out" / "ise.json").read_text())
+        ref = out["device_admin_authorization_rule"][0]["data"]["profile"]
+        assert ref != "Deny All.Shell-Profile"
+        assert re.fullmatch(RULES["tacacs_profile"][0], ref), ref
+
+    def test_policy_set_service_name_matches_allowed_protocol_name(
+        self, sanitized: dict
+    ) -> None:
+        protocol = sanitized["allowed_protocols_tacacs"][0]["data"]["name"]
+        service = sanitized["device_admin_policy_set"][0]["data"]["serviceName"]
+        assert service == protocol
+        assert service != TACACS_PROTOCOL
+
+    def test_sequence_certificate_profile_matches_profile_name(
+        self, sanitized: dict
+    ) -> None:
+        profile = sanitized["certificate_authentication_profile"][0]["data"]["name"]
+        seq = sanitized["identity_source_sequence"][0]["data"]
+        assert seq["certificateAuthenticationProfile"] == profile
+        assert profile != CERT_PROFILE
+
+    def test_network_access_service_name_matches_allowed_protocol_name(
+        self, tmp_path
+    ) -> None:
+        data = {
+            "allowed_protocols": [{"data": {"name": "Corp.Wired Access-1"}}],
+            "network_access_policy_set": [
+                {"data": {"name": "Set", "serviceName": "Corp.Wired Access-1"}}
+            ],
+        }
+        input_file = tmp_path / "ise.json"
+        input_file.write_text(json.dumps(data))
+        config = SanitizerConfig(
+            profiles=["ise"], packs=PackConfig(enable=["policy_names"])
+        )
+        Sanitizer(config).run(input_file, tmp_path / "out")
+        out = json.loads((tmp_path / "out" / "ise.json").read_text())
+        protocol = out["allowed_protocols"][0]["data"]["name"]
+        service = out["network_access_policy_set"][0]["data"]["serviceName"]
+        assert service == protocol
+        assert service != "Corp.Wired Access-1"
+
+    def test_service_name_missing_from_the_export_stays_valid(self, tmp_path) -> None:
+        """A policy set can name an allowed protocol the export does not list."""
+        data = {
+            "device_admin_policy_set": [
+                {"data": {"name": "Set", "serviceName": "Built-in.Service Name"}}
+            ]
+        }
+        input_file = tmp_path / "ise.json"
+        input_file.write_text(json.dumps(data))
+        config = SanitizerConfig(
+            profiles=["ise"], packs=PackConfig(enable=["policy_names"])
+        )
+        Sanitizer(config).run(input_file, tmp_path / "out")
+        out = json.loads((tmp_path / "out" / "ise.json").read_text())
+        ref = out["device_admin_policy_set"][0]["data"]["serviceName"]
+        assert ref != "Built-in.Service Name"
+        assert re.fullmatch(RULES["allowed_protocols_tacacs"][0], ref), ref
+
+
+@pytest.mark.unit
+class TestSafeTokenStrategy:
+    def test_uses_underscore(self) -> None:
+        assert StrategyRegistry().apply("safe_token", "x", "NAME") == "NAME_001"
+
+    def test_token_still_uses_hyphen(self) -> None:
+        assert StrategyRegistry().apply("token", "x", "NAME") == "NAME-001"
+
+    def test_shares_counters_with_token(self) -> None:
+        r = StrategyRegistry()
+        assert r.apply("token", "a", "NAME") == "NAME-001"
+        assert r.apply("safe_token", "b", "NAME") == "NAME_002"
+        assert r.apply("token", "c", "NAME") == "NAME-003"
+
+    @pytest.mark.parametrize("first", ["token", "safe_token"])
+    def test_same_value_gets_the_same_token_from_either_strategy(
+        self, first: str
+    ) -> None:
+        r = StrategyRegistry()
+        second = "safe_token" if first == "token" else "token"
+        assert r.apply(first, "same", "NAME") == r.apply(second, "same", "NAME")
+
+    def test_with_separator_does_not_change_the_original(self) -> None:
+        token = TokenStrategy()
+        token.with_separator("_")
+        assert token.redact("x", "NAME") == "NAME-001"
+
+
+@pytest.mark.unit
+def test_update_ranks_profile_reference_stays_valid(tmp_path) -> None:
+    data = {
+        "device_admin_authorization_rule_update_ranks": [
+            {"data": {"profile": "Deny All.Shell-Profile", "commands": []}}
+        ]
+    }
+    input_file = tmp_path / "ise.json"
+    input_file.write_text(json.dumps(data))
+    config = SanitizerConfig(
+        profiles=["ise"], packs=PackConfig(enable=["device_admin_authz_refs"])
+    )
+    Sanitizer(config).run(input_file, tmp_path / "out")
+    out = json.loads((tmp_path / "out" / "ise.json").read_text())
+    ref = out["device_admin_authorization_rule_update_ranks"][0]["data"]["profile"]
+    assert re.fullmatch(RULES["tacacs_profile"][0], ref), ref

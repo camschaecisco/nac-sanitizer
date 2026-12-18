@@ -53,11 +53,19 @@ class ProfileRegistry:
         rules: list[RedactionRule] = []
 
         for pack_name, pack_def in profile.get("packs", {}).items():
-            for path in pack_def.get("paths", []):
+            for entry in pack_def.get("paths", []):
+                # A path is a plain string, or a mapping that overrides the
+                # pack's strategy for that one path.
+                if isinstance(entry, dict):
+                    path = entry["path"]
+                    strategy = entry.get("strategy", pack_def["strategy"])
+                else:
+                    path = entry
+                    strategy = pack_def["strategy"]
                 rules.append(
                     RedactionRule(
                         path=path,
-                        strategy=pack_def["strategy"],
+                        strategy=strategy,
                         tier=pack_def.get("tier", "default"),
                         category=pack_name.upper(),
                     )

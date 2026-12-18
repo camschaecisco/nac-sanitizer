@@ -14,18 +14,33 @@ class RedactionStrategy(Protocol):
 
 
 class TokenStrategy:
-    """Replace values with category-prefixed sequential tokens."""
+    """Replace values with category-prefixed sequential tokens.
 
-    def __init__(self) -> None:
+    The separator between the category and the number is ``-`` by default.
+    Some target fields reject a hyphen, so a second instance with another
+    separator can share the counters and the value cache of the first
+    (see :meth:`with_separator`): the same original value always maps to the
+    same token, whichever instance sees it first.
+    """
+
+    def __init__(self, separator: str = "-") -> None:
+        self._separator = separator
         self._counters: dict[str, int] = {}
         self._seen: dict[str, str] = {}
+
+    def with_separator(self, separator: str) -> "TokenStrategy":
+        """Return a strategy that shares this one's state but joins with *separator*."""
+        other = TokenStrategy(separator)
+        other._counters = self._counters
+        other._seen = self._seen
+        return other
 
     def redact(self, value: str, category: str | None = None) -> str:
         if value in self._seen:
             return self._seen[value]
         prefix = category or "REDACTED"
         self._counters[prefix] = self._counters.get(prefix, 0) + 1
-        token = f"{prefix}-{self._counters[prefix]:03d}"
+        token = f"{prefix}{self._separator}{self._counters[prefix]:03d}"
         self._seen[value] = token
         return token
 
@@ -164,6 +179,9 @@ class StrategyRegistry:
     def _register_defaults(self) -> None:
         token = TokenStrategy()
         self._strategies["token"] = token
+        # Same counters and cache as "token", but "_" instead of "-" for target
+        # fields that do not accept a hyphen.
+        self._strategies["safe_token"] = token.with_separator("_")
         self._strategies["hierarchy_token"] = HierarchyTokenStrategy(token)
         self._strategies["hostname_map"] = HostnameMapStrategy()
         self._strategies["constant"] = ConstantStrategy()

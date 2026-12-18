@@ -92,25 +92,40 @@ IP addresses are handled separately from profiles by a global [tree-walking scan
 - **user_personal_info** — Internal ISE user PII (`internal_user[*].data.name`, `.firstName`, `.lastName`, `.email`)
 - **endpoint_custom_pii** — User email in endpoint custom attributes (`customAttributes.customAttributes.UserEmail`)
 
+### Name restrictions
+
+Some ISE name fields reject a hyphen, so the usual `PREFIX-001` token would fail validation when the sanitized export is used as input. The `safe_token` strategy produces `PREFIX_001` instead. It shares counters and its value cache with `token`, so a value maps to the same token whichever of the two sees it. The `ise` profile uses it for TACACS profile names, device admin allowed protocol names, identity source sequence names, and the fields that refer to them (authorization rule `profile` and `identitySourceName`).
+
+License names (`ESSENTIAL`, `ADVANTAGE`, `PREMIER`, `DEVICEADMIN`, `VM`) are fixed product names with no customer data, so the profile does not sanitize them.
+
+A pack path can set its own strategy:
+
+```yaml
+paths:
+  - "$.a.b"
+  - path: "$.c.d"
+    strategy: safe_token
+```
+
 ### Optional Tier (enable with `packs.enable`)
 
 **Policy and Access Control:**
 
-- **policy_names** — Allowed protocol configuration names (`allowed_protocols[*].data.name`, `allowed_protocols_tacacs[*].data.name`)
+- **policy_names** — Allowed protocol configuration names (`allowed_protocols[*].data.name`, `allowed_protocols_tacacs[*].data.name`, and the `serviceName` that device admin and network access policy sets use to refer to them; uses `safe_token`)
 - **downloadable_acl_names** — Downloadable ACL names (`downloadable_acl[*].data.name`)
 - **authorization_profiles** — Authorization profile names, descriptions, VLAN assignments, and advanced attribute values
 - **device_admin_policy_names** — Device admin policy set names, condition names, and nested rule names (`$..rule.name`)
 - **device_admin_condition_values** — Device admin condition matching criteria (`condition.attributeValue`, `.attributeName`, `.dictionaryName`, including nested `children`)
-- **device_admin_authz_refs** — Device admin authorization rule profile and command set references
+- **device_admin_authz_refs** — Device admin authorization rule profile (uses `safe_token`, like the TACACS profile name) and command set references
 - **network_access_policy_names** — Network access policy set names, condition names, and dictionary names/descriptions
 - **network_access_condition_values** — Network access condition matching criteria (same structure as device admin)
-- **network_access_authz_refs** — Network access authorization profile references, security group assignments, and identity source names
+- **network_access_authz_refs** — Network access authorization profile references, security group assignments, and identity source names (`identitySourceName` uses `safe_token`, like the sequence name)
 - **network_access_api_links** — API URLs with embedded object names (`network_access_dictionary[*].data.link.href`)
 
 **Identity and Directory:**
 
-- **identity_sources** — Certificate authentication profile names and external identity store references (`externalIdentityStoreName`)
-- **identity_source_sequences** — Identity source sequence names, descriptions, and referenced identity stores (`idSeqItem[*].idstore`)
+- **identity_sources** — Certificate authentication profile names, the `certificateAuthenticationProfile` reference on identity source sequences, and external identity store references (`externalIdentityStoreName`)
+- **identity_source_sequences** — Identity source sequence names (uses `safe_token`), descriptions, and referenced identity stores (`idSeqItem[*].idstore`)
 - **active_directory_groups** — AD join point names and imported AD group names (`adgroups.groups[*].name`)
 - **user_identity_groups** — User identity group names/descriptions and internal user descriptions
 
@@ -127,15 +142,14 @@ IP addresses are handled separately from profiles by a global [tree-walking scan
 
 **Endpoints:**
 
-- **endpoint_identities** — Endpoint names and identity group names/descriptions (uses `preserve_format` strategy to maintain MAC address structure)
+- **endpoint_identities** — Endpoint names and identity group descriptions (uses `preserve_format` strategy to maintain MAC address structure). Endpoint identity group names use `token`, because ISE accepts only letters, digits, `-` and `_` in them
 
 **TACACS Administration:**
 
-- **tacacs_profiles** — TACACS+ shell profile names/descriptions, session attribute names/values, and command set names/descriptions
+- **tacacs_profiles** — TACACS+ shell profile names (uses `safe_token`), descriptions, session attribute names/values, and command set names/descriptions
 
 **Other:**
 
-- **license_tier_names** — ISE license tier state names
 - **usernames** — Username fields (`userName`)
 - **mac_addresses** — MAC address fields (`mac`, uses `preserve_format`)
 - **domains** — Domain fields (`domain`)
