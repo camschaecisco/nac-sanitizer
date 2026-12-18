@@ -267,6 +267,13 @@ BUILTIN_STORES = [
     "Guest Users",
     "Internal Endpoints",
     "All_AD_Join_Points",
+    "All_User_ID_Stores",
+    "Certificate_Request_Sequence",
+    "Guest_Portal_Sequence",
+    "MyDevices_Portal_Sequence",
+    "Sponsor_Portal_Sequence",
+    "Preloaded_Certificate_Profile",
+    "DenyAccess",
 ]
 
 
@@ -311,11 +318,11 @@ class TestReferencesResolve:
             r["data"]["identitySourceName"]
             for r in out["network_access_authentication_rule"]
         ]
-        assert len(refs) == 10
+        assert len(refs) == 2 * (len(BUILTIN_STORES) + 1)
         for ref in refs:
             assert ref in BUILTIN_STORES or ref in defined, ref
         # the built-ins were kept, not just coincidentally matched
-        assert refs[:4] == BUILTIN_STORES
+        assert refs[: len(BUILTIN_STORES)] == BUILTIN_STORES
 
     def test_downloadable_acl_references_resolve(self, tmp_path) -> None:
         data = {
@@ -391,3 +398,112 @@ class TestReferencesResolve:
             rule["securityGroup"] == out["trustsec_security_group"][0]["data"]["name"]
         )
         assert rule["securityGroup"] != "Corp_SGT"
+
+
+@pytest.mark.unit
+class TestBuiltInObjectsKeepTheirNames:
+    """Objects ISE ships with carry no customer data and are referred to by name."""
+
+    def test_builtin_downloadable_acls_stay_resolvable(self, tmp_path) -> None:
+        builtin = [
+            "DENY_ALL_IPV4_TRAFFIC",
+            "DENY_ALL_IPV6_TRAFFIC",
+            "PERMIT_ALL_IPV4_TRAFFIC",
+            "PERMIT_ALL_IPV6_TRAFFIC",
+        ]
+        data = {
+            "downloadable_acl": [
+                {"data": {"name": n}} for n in [*builtin, "dACL_Corp"]
+            ],
+            "authorization_profile": [
+                {"data": {"name": "P", "daclName": "PERMIT_ALL_IPV4_TRAFFIC"}},
+                {"data": {"name": "Q", "daclName": "dACL_Corp"}},
+            ],
+        }
+        out = _run(tmp_path, data, ["downloadable_acl_names"])
+        names = [o["data"]["name"] for o in out["downloadable_acl"]]
+        assert names[:4] == builtin
+        assert names[4] != "dACL_Corp"
+        refs = [o["data"]["daclName"] for o in out["authorization_profile"]]
+        assert refs == ["PERMIT_ALL_IPV4_TRAFFIC", names[4]]
+
+    def test_builtin_certificate_profile_stays_resolvable(self, tmp_path) -> None:
+        data = {
+            "certificate_authentication_profile": [
+                {"data": {"name": "Preloaded_Certificate_Profile"}},
+                {"data": {"name": "Corp Cert"}},
+            ],
+            "identity_source_sequence": [
+                {
+                    "data": {
+                        "name": "S1",
+                        "certificateAuthenticationProfile": "Preloaded_Certificate_Profile",
+                    }
+                },
+                {
+                    "data": {
+                        "name": "S2",
+                        "certificateAuthenticationProfile": "Corp Cert",
+                    }
+                },
+            ],
+        }
+        out = _run(tmp_path, data, ["identity_sources"])
+        profiles = [
+            o["data"]["name"] for o in out["certificate_authentication_profile"]
+        ]
+        assert profiles[0] == "Preloaded_Certificate_Profile"
+        assert profiles[1] != "Corp Cert"
+        refs = [
+            o["data"]["certificateAuthenticationProfile"]
+            for o in out["identity_source_sequence"]
+        ]
+        assert refs == profiles
+
+    def test_default_allowed_protocols_stay_resolvable(self, tmp_path) -> None:
+        data = {
+            "allowed_protocols": [
+                {"data": {"name": "Default Network Access"}},
+                {"data": {"name": "Corp Access"}},
+            ],
+            "allowed_protocols_tacacs": [
+                {"data": {"name": "Default Device Admin"}},
+                {"data": {"name": "Corp Admin"}},
+            ],
+            "network_access_policy_set": [
+                {"data": {"name": "A", "serviceName": "Default Network Access"}},
+                {"data": {"name": "B", "serviceName": "Corp Access"}},
+            ],
+            "device_admin_policy_set": [
+                {"data": {"name": "C", "serviceName": "Default Device Admin"}},
+                {"data": {"name": "D", "serviceName": "Corp Admin"}},
+            ],
+        }
+        out = _run(tmp_path, data, ["policy_names"])
+        for protocols, sets in (
+            ("allowed_protocols", "network_access_policy_set"),
+            ("allowed_protocols_tacacs", "device_admin_policy_set"),
+        ):
+            names = [o["data"]["name"] for o in out[protocols]]
+            assert names[0].startswith("Default ")
+            assert names[1].startswith("POLICY_NAMES_")
+            assert [o["data"]["serviceName"] for o in out[sets]] == names
+
+    @pytest.mark.parametrize(
+        ("protocols", "key"),
+        [
+            ("allowed_protocols", "network_access_policy_set_update_ranks"),
+            ("allowed_protocols_tacacs", "device_admin_policy_set_update_ranks"),
+        ],
+    )
+    def test_update_ranks_service_name_follows_the_protocol_name(
+        self, tmp_path, protocols: str, key: str
+    ) -> None:
+        data = {
+            protocols: [{"data": {"name": "Corp Service"}}],
+            key: [{"data": {"name": "Set", "serviceName": "Corp Service"}}],
+        }
+        out = _run(tmp_path, data, ["policy_names"])
+        name = out[protocols][0]["data"]["name"]
+        assert name != "Corp Service"
+        assert out[key][0]["data"]["serviceName"] == name

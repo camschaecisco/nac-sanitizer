@@ -81,15 +81,25 @@ packs:
   policy_names:
     tier: optional
     strategy: safe_token
+    preserve:
+      - Default Network Access
+      - Default Device Admin
     paths:
       - "$.allowed_protocols[*].data.name"
       - "$.allowed_protocols_tacacs[*].data.name"
       - "$.network_access_policy_set[*].data.serviceName"
       - "$.device_admin_policy_set[*].data.serviceName"
+      - "$.network_access_policy_set_update_ranks[*].data.serviceName"
+      - "$.device_admin_policy_set_update_ranks[*].data.serviceName"
 
   downloadable_acl_names:
     tier: optional
     strategy: token
+    preserve:
+      - DENY_ALL_IPV4_TRAFFIC
+      - DENY_ALL_IPV6_TRAFFIC
+      - PERMIT_ALL_IPV4_TRAFFIC
+      - PERMIT_ALL_IPV6_TRAFFIC
     paths:
       - "$.downloadable_acl[*].data.name"
       - "$.authorization_profile[*].data.daclName"
@@ -98,6 +108,8 @@ packs:
   identity_sources:
     tier: optional
     strategy: token
+    preserve:
+      - Preloaded_Certificate_Profile
     paths:
       - "$.certificate_authentication_profile[*].data.name"
       - "$.identity_source_sequence[*].data.certificateAuthenticationProfile"
@@ -159,8 +171,9 @@ packs:
       - path: "$.identity_source_sequence[*].data.name"
         strategy: safe_token
       - "$.identity_source_sequence[*].data.description"
-      # ISE's built-in identity stores are not objects in the export. The data
-      # model refers to them by name, so a token would point at nothing.
+      # Identity sources that ISE ships with. The data model accepts them by
+      # name without the export defining them, so a token would point at
+      # nothing.
       - path: "$.identity_source_sequence[*].data.idSeqItem[*].idstore"
         strategy: token
         preserve: &identity_store_builtins
@@ -168,6 +181,13 @@ packs:
           - Guest Users
           - Internal Endpoints
           - All_AD_Join_Points
+          - All_User_ID_Stores
+          - Certificate_Request_Sequence
+          - Guest_Portal_Sequence
+          - MyDevices_Portal_Sequence
+          - Sponsor_Portal_Sequence
+          - Preloaded_Certificate_Profile
+          - DenyAccess
 
   active_directory_groups:
     tier: optional

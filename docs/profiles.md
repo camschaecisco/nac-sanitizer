@@ -109,7 +109,14 @@ paths:
       - Built-in Name
 ```
 
-`preserve` is for names that ISE itself defines. The data model refers to them by name without defining them, so a token would point at nothing. The `ise` profile uses it for the built-in identity stores (`Internal Users`, `Guest Users`, `Internal Endpoints`, `All_AD_Join_Points`) in identity source sequences and in rule `identitySourceName` fields. A pack can also set `preserve` once for all of its paths.
+`preserve` is for names that ISE itself defines. The data model refers to them by name without defining them, so a token would point at nothing. The `ise` profile uses it for:
+
+- the identity sources ISE ships with (`Internal Users`, `Guest Users`, `Internal Endpoints`, `All_AD_Join_Points`, `All_User_ID_Stores`, the four portal and certificate request sequences, `Preloaded_Certificate_Profile` and `DenyAccess`) in identity source sequences and in rule `identitySourceName` fields
+- the four built-in downloadable ACLs (`PERMIT_ALL_IPV4_TRAFFIC` and the like)
+- `Preloaded_Certificate_Profile`
+- the default allowed protocols (`Default Network Access`, `Default Device Admin`)
+
+A pack can also set `preserve` once for all of its paths.
 
 ### Optional Tier (enable with `packs.enable`)
 
