@@ -92,6 +92,8 @@ packs:
     strategy: token
     paths:
       - "$.downloadable_acl[*].data.name"
+      - "$.authorization_profile[*].data.daclName"
+      - "$.authorization_profile[*].data.ipv6DaclName"
 
   identity_sources:
     tier: optional
@@ -157,7 +159,15 @@ packs:
       - path: "$.identity_source_sequence[*].data.name"
         strategy: safe_token
       - "$.identity_source_sequence[*].data.description"
-      - "$.identity_source_sequence[*].data.idSeqItem[*].idstore"
+      # ISE's built-in identity stores are not objects in the export. The data
+      # model refers to them by name, so a token would point at nothing.
+      - path: "$.identity_source_sequence[*].data.idSeqItem[*].idstore"
+        strategy: token
+        preserve: &identity_store_builtins
+          - Internal Users
+          - Guest Users
+          - Internal Endpoints
+          - All_AD_Join_Points
 
   active_directory_groups:
     tier: optional
@@ -237,6 +247,18 @@ packs:
         strategy: safe_token
       - "$..device_admin_authorization_rule[*].data.commands[*]"
       - "$..device_admin_authorization_rule_update_ranks[*].data.commands[*]"
+      - path: "$..device_admin_authorization_exception_rule[*].data.profile"
+        strategy: safe_token
+      - "$..device_admin_authorization_exception_rule[*].data.commands[*]"
+      - path: "$..device_admin_authorization_exception_rule_update_ranks[*].data.profile"
+        strategy: safe_token
+      - "$..device_admin_authorization_exception_rule_update_ranks[*].data.commands[*]"
+      - path: "$..device_admin_authorization_global_exception_rule[*].data.profile"
+        strategy: safe_token
+      - "$..device_admin_authorization_global_exception_rule[*].data.commands[*]"
+      - path: "$..device_admin_authorization_global_exception_rule_update_ranks[*].data.profile"
+        strategy: safe_token
+      - "$..device_admin_authorization_global_exception_rule_update_ranks[*].data.commands[*]"
 
   network_access_policy_names:
     tier: optional
@@ -269,8 +291,17 @@ packs:
       - "$..network_access_authorization_rule_update_ranks[*].data.profile[*]"
       - "$..network_access_authorization_rule[*].data.securityGroup"
       - "$..network_access_authorization_rule_update_ranks[*].data.securityGroup"
+      - "$..network_access_authorization_exception_rule[*].data.profile[*]"
+      - "$..network_access_authorization_exception_rule[*].data.securityGroup"
+      - "$..network_access_authorization_exception_rule_update_ranks[*].data.profile[*]"
+      - "$..network_access_authorization_exception_rule_update_ranks[*].data.securityGroup"
+      - "$..network_access_authorization_global_exception_rule[*].data.profile[*]"
+      - "$..network_access_authorization_global_exception_rule[*].data.securityGroup"
+      - "$..network_access_authorization_global_exception_rule_update_ranks[*].data.profile[*]"
+      - "$..network_access_authorization_global_exception_rule_update_ranks[*].data.securityGroup"
       - path: "$..identitySourceName"
         strategy: safe_token
+        preserve: *identity_store_builtins
 
   network_access_api_links:
     tier: optional

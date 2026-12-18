@@ -21,6 +21,10 @@ class RedactionRule(BaseModel):
     strategy: str
     tier: str = "default"
     category: str | None = None
+    # Exact values this rule leaves alone, such as a product's built-in object
+    # names, which carry no customer data and which the target data model
+    # refers to by name without defining them.
+    preserve: list[str] = []
 
 
 class PackConfig(BaseModel):

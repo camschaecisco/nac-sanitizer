@@ -252,3 +252,142 @@ def test_update_ranks_profile_reference_stays_valid(tmp_path) -> None:
     out = json.loads((tmp_path / "out" / "ise.json").read_text())
     ref = out["device_admin_authorization_rule_update_ranks"][0]["data"]["profile"]
     assert re.fullmatch(RULES["tacacs_profile"][0], ref), ref
+
+
+def _run(tmp_path, data: dict, packs: list[str]) -> dict:
+    input_file = tmp_path / "ise.json"
+    input_file.write_text(json.dumps(data))
+    config = SanitizerConfig(profiles=["ise"], packs=PackConfig(enable=packs))
+    Sanitizer(config).run(input_file, tmp_path / "out")
+    return json.loads((tmp_path / "out" / "ise.json").read_text())
+
+
+BUILTIN_STORES = [
+    "Internal Users",
+    "Guest Users",
+    "Internal Endpoints",
+    "All_AD_Join_Points",
+]
+
+
+@pytest.mark.unit
+class TestReferencesResolve:
+    """Every reference must point at a defined object or at a built-in."""
+
+    def test_identity_store_references_resolve(self, tmp_path) -> None:
+        data = {
+            "active_directory_join_point": [{"data": {"name": "Corp AD.example"}}],
+            "identity_source_sequence": [
+                {
+                    "data": {
+                        "name": "Seq1",
+                        "idSeqItem": [
+                            {"idstore": s, "order": i}
+                            for i, s in enumerate([*BUILTIN_STORES, "Corp AD.example"])
+                        ],
+                    }
+                }
+            ],
+            "network_access_authentication_rule": [
+                {"data": {"identitySourceName": s}}
+                for s in [*BUILTIN_STORES, "Corp AD.example"]
+            ],
+        }
+        out = _run(
+            tmp_path,
+            data,
+            [
+                "identity_source_sequences",
+                "active_directory_groups",
+                "network_access_authz_refs",
+            ],
+        )
+        defined = {o["data"]["name"] for o in out["active_directory_join_point"]}
+        assert defined and "Corp AD.example" not in defined
+        refs = [
+            i["idstore"]
+            for i in out["identity_source_sequence"][0]["data"]["idSeqItem"]
+        ] + [
+            r["data"]["identitySourceName"]
+            for r in out["network_access_authentication_rule"]
+        ]
+        assert len(refs) == 10
+        for ref in refs:
+            assert ref in BUILTIN_STORES or ref in defined, ref
+        # the built-ins were kept, not just coincidentally matched
+        assert refs[:4] == BUILTIN_STORES
+
+    def test_downloadable_acl_references_resolve(self, tmp_path) -> None:
+        data = {
+            "downloadable_acl": [{"data": {"name": "dACL_Corp.Users"}}],
+            "authorization_profile": [
+                {
+                    "data": {
+                        "name": "Prof",
+                        "daclName": "dACL_Corp.Users",
+                        "ipv6DaclName": "dACL_Corp.Users",
+                    }
+                }
+            ],
+        }
+        out = _run(tmp_path, data, ["downloadable_acl_names"])
+        acl = out["downloadable_acl"][0]["data"]["name"]
+        prof = out["authorization_profile"][0]["data"]
+        assert acl != "dACL_Corp.Users"
+        assert prof["daclName"] == acl
+        assert prof["ipv6DaclName"] == acl
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "device_admin_authorization_exception_rule",
+            "device_admin_authorization_exception_rule_update_ranks",
+            "device_admin_authorization_global_exception_rule",
+            "device_admin_authorization_global_exception_rule_update_ranks",
+        ],
+    )
+    def test_device_admin_exception_rule_references_resolve(
+        self, tmp_path, key: str
+    ) -> None:
+        data = {
+            "tacacs_profile": [{"data": {"name": TACACS_PROFILE}}],
+            "tacacs_command_set": [{"data": {"name": "Cmd Set.1"}}],
+            key: [{"data": {"profile": TACACS_PROFILE, "commands": ["Cmd Set.1"]}}],
+        }
+        out = _run(tmp_path, data, ["tacacs_profiles", "device_admin_authz_refs"])
+        rule = out[key][0]["data"]
+        assert rule["profile"] == out["tacacs_profile"][0]["data"]["name"]
+        assert rule["profile"] != TACACS_PROFILE
+        assert re.fullmatch(RULES["tacacs_profile"][0], rule["profile"])
+        assert rule["commands"] == [out["tacacs_command_set"][0]["data"]["name"]]
+        assert rule["commands"] != ["Cmd Set.1"]
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "network_access_authorization_exception_rule",
+            "network_access_authorization_exception_rule_update_ranks",
+            "network_access_authorization_global_exception_rule",
+            "network_access_authorization_global_exception_rule_update_ranks",
+        ],
+    )
+    def test_network_access_exception_rule_references_resolve(
+        self, tmp_path, key: str
+    ) -> None:
+        data = {
+            "authorization_profile": [{"data": {"name": "Corp Profile"}}],
+            "trustsec_security_group": [{"data": {"name": "Corp_SGT"}}],
+            key: [{"data": {"profile": ["Corp Profile"], "securityGroup": "Corp_SGT"}}],
+        }
+        out = _run(
+            tmp_path,
+            data,
+            ["authorization_profiles", "security_groups", "network_access_authz_refs"],
+        )
+        rule = out[key][0]["data"]
+        assert rule["profile"] == [out["authorization_profile"][0]["data"]["name"]]
+        assert rule["profile"] != ["Corp Profile"]
+        assert (
+            rule["securityGroup"] == out["trustsec_security_group"][0]["data"]["name"]
+        )
+        assert rule["securityGroup"] != "Corp_SGT"

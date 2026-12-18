@@ -3540,11 +3540,13 @@ class TestProfileIntegration:
         assert seq_1["name"] == "IDENTITY_SOURCE_SEQUENCES_002"
         assert seq_0["description"] == "IDENTITY_SOURCE_SEQUENCES-003"
         assert seq_1["description"] == "IDENTITY_SOURCE_SEQUENCES-004"
-        assert seq_0["idSeqItem"][0]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-005"
-        assert seq_0["idSeqItem"][1]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-006"
-        assert seq_0["idSeqItem"][2]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-007"
-        assert seq_1["idSeqItem"][0]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-005"
-        assert seq_1["idSeqItem"][1]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-008"
+        # ISE's built-in identity stores are not objects in the export, so they
+        # keep their names; customer-specific stores are tokenized.
+        assert seq_0["idSeqItem"][0]["idstore"] == "Internal Users"
+        assert seq_0["idSeqItem"][1]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-005"
+        assert seq_0["idSeqItem"][2]["idstore"] == "IDENTITY_SOURCE_SEQUENCES-006"
+        assert seq_1["idSeqItem"][0]["idstore"] == "Internal Users"
+        assert seq_1["idSeqItem"][1]["idstore"] == "All_AD_Join_Points"
 
         # Non-sensitive fields should be preserved
         assert seq_0["id"] == "93246270-8c01-11e6-996c-525400b48521"

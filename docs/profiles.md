@@ -98,28 +98,32 @@ Some ISE name fields reject a hyphen, so the usual `PREFIX-001` token would fail
 
 License names (`ESSENTIAL`, `ADVANTAGE`, `PREMIER`, `DEVICEADMIN`, `VM`) are fixed product names with no customer data, so the profile does not sanitize them.
 
-A pack path can set its own strategy:
+A pack path can set its own strategy, and a list of values to leave alone:
 
 ```yaml
 paths:
   - "$.a.b"
   - path: "$.c.d"
     strategy: safe_token
+    preserve:
+      - Built-in Name
 ```
+
+`preserve` is for names that ISE itself defines. The data model refers to them by name without defining them, so a token would point at nothing. The `ise` profile uses it for the built-in identity stores (`Internal Users`, `Guest Users`, `Internal Endpoints`, `All_AD_Join_Points`) in identity source sequences and in rule `identitySourceName` fields. A pack can also set `preserve` once for all of its paths.
 
 ### Optional Tier (enable with `packs.enable`)
 
 **Policy and Access Control:**
 
 - **policy_names** — Allowed protocol configuration names (`allowed_protocols[*].data.name`, `allowed_protocols_tacacs[*].data.name`, and the `serviceName` that device admin and network access policy sets use to refer to them; uses `safe_token`)
-- **downloadable_acl_names** — Downloadable ACL names (`downloadable_acl[*].data.name`)
+- **downloadable_acl_names** — Downloadable ACL names (`downloadable_acl[*].data.name`) and the `daclName` / `ipv6DaclName` fields that authorization profiles use to refer to them
 - **authorization_profiles** — Authorization profile names, descriptions, VLAN assignments, and advanced attribute values
 - **device_admin_policy_names** — Device admin policy set names, condition names, and nested rule names (`$..rule.name`)
 - **device_admin_condition_values** — Device admin condition matching criteria (`condition.attributeValue`, `.attributeName`, `.dictionaryName`, including nested `children`)
-- **device_admin_authz_refs** — Device admin authorization rule profile (uses `safe_token`, like the TACACS profile name) and command set references
+- **device_admin_authz_refs** — Device admin authorization rule, exception rule and global exception rule profile (uses `safe_token`, like the TACACS profile name) and command set references
 - **network_access_policy_names** — Network access policy set names, condition names, and dictionary names/descriptions
 - **network_access_condition_values** — Network access condition matching criteria (same structure as device admin)
-- **network_access_authz_refs** — Network access authorization profile references, security group assignments, and identity source names (`identitySourceName` uses `safe_token`, like the sequence name)
+- **network_access_authz_refs** — Network access authorization and exception rule profile references, security group assignments, and identity source names (`identitySourceName` uses `safe_token`, like the sequence name)
 - **network_access_api_links** — API URLs with embedded object names (`network_access_dictionary[*].data.link.href`)
 
 **Identity and Directory:**
